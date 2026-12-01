@@ -158,29 +158,48 @@ async def _text_message_inner(message: Message):
             await message.answer("❄️ Слишком коротко — минимум 2 буквы. Ещё раз:")
             return
         async with pool().acquire() as conn:
+            # Оба username хранятся в lowercase (load_whitelist / register_user),
+            # поэтому регистр не важен. COLLATE нельзя ставить только на одну сторону —
+            # Postgres роняет запрос ("collation nocase ... does not exist"), а ошибка
+            # улетает в общий except. Ищем по части ФИО И по логину.
             rows = await conn.fetch(
                 """SELECT w.username, w.display_name,
                           u.tg_id, u.blocked
                    FROM whitelist w
-                   LEFT JOIN users u ON u.username = w.username COLLATE NOCASE
-                   WHERE COALESCE(u.tg_id, -1) != $1
-                     AND LOWER(COALESCE(w.display_name, '')) LIKE $2
-                   ORDER BY w.display_name NULLS LAST LIMIT 10""",
+                   LEFT JOIN users u
+                          ON u.username IS NOT NULL
+                         AND lower(u.username) = lower(w.username)
+                   WHERE COALESCE(u.tg_id, $1) != $1
+                     AND (lower(coalesce(w.display_name, '')) LIKE $2
+                        OR lower(w.username) LIKE $2)
+                   ORDER BY w.display_name NULLS LAST
+                   LIMIT 10""",
                 uid, f"%{query}%")
         log.info("snow search: uid=%s query=%r -> %d rows", uid, query, len(rows))
-        # Фильтруем: только зарегистрированные и не заблокированные
-        valid = [r for r in rows if r["tg_id"] is not None and not r["blocked"]]
+        # Валидные цели: не заблокированы; зарегистрированные (с tg_id) — кидать можно
+        valid = [r for r in rows if not r["blocked"]]
+        # Сначала зарегистрированные (кнопка сразу кидает), потом не зарегистрированные
+        valid.sort(key=lambda r: (r["tg_id"] is None,
+                                  (r["display_name"] or r["username"] or "").lower()))
         if not valid:
             kb = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="⬅️ К списку", callback_data="snow_start")]])
             await message.answer(f"⛔ Никого не нашлось по «{query[:30]}»", reply_markup=kb)
             return
-        kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(
-                text=esc((r["display_name"] or r["username"]) or "?")[:40],
-                callback_data=f"snow:{r['tg_id']}")]
-            for r in valid])
-        kb.inline_keyboard.append([InlineKeyboardButton(text="⬅️ К списку", callback_data="snow_start")])
+        kb_rows = []
+        for r in valid:
+            label = (r["display_name"] or r["username"] or "?")
+            if r["tg_id"] is None:
+                # Ещё не зарегистрировался — показать нельзя как цель
+                kb_rows.append([InlineKeyboardButton(
+                    text=esc(label + " (ещё не в боте)")[:40],
+                    callback_data="snow_nomatch")])
+            else:
+                kb_rows.append([InlineKeyboardButton(
+                    text=esc(label)[:40],
+                    callback_data=f"snow:{r['tg_id']}")])
+        kb_rows.append([InlineKeyboardButton(text="⬅️ К списку", callback_data="snow_start")])
+        kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
         await message.answer(f"❄️ Найдено по «{query[:30]}»:", reply_markup=kb)
         return
 
@@ -640,6 +659,13 @@ async def cb_snow_search(cb: CallbackQuery):
     await cb.answer("Пришли имя (или начало имени) — например: «Марк»", show_alert=True)
     _snow_search_pending.add(cb.from_user.id)
     log.info("snow search: pending added uid=%s", cb.from_user.id)
+
+
+@router.callback_query(F.data == "snow_nomatch")
+async def cb_snow_nomatch(cb: CallbackQuery):
+    """Цель из вайтлиста ещё не зарегистрировалась в боте."""
+    await cb.answer("⛔ Этот человек ещё не в боте — подожди, пока зарегистрируется.",
+                    show_alert=True)
 
 
 @router.callback_query(F.data.startswith("snow:"))
