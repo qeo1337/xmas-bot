@@ -161,9 +161,13 @@ async def _text_message_inner(message: Message):
             rows = await conn.fetch(
                 """SELECT tg_id, display_name, username FROM users
                    WHERE tg_id != $1 AND blocked = FALSE
-                     AND (LOWER(display_name) LIKE $2 OR LOWER(username) LIKE $2)
+                     AND (
+                       LOWER(display_name) LIKE $2
+                       OR LOWER(SPLIT_PART(display_name, ' ', 1)) LIKE $2
+                       OR LOWER(SPLIT_PART(display_name, ' ', 2)) LIKE $2
+                     )
                    ORDER BY display_name NULLS LAST LIMIT 10""",
-                uid, f"{query}%")
+                uid, f"%{query}%")
         log.info("snow search: uid=%s query=%r -> %d rows", uid, query, len(rows))
         if not rows:
             kb = InlineKeyboardMarkup(inline_keyboard=[
