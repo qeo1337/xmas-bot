@@ -155,15 +155,15 @@ async def throw_snowball(from_id: int, to_id: int) -> dict:
 TREE_TIERS = [
     # (code: (порог, название, картинка)); картинки лежат в static/
     ("b_first", (1, "🌱 «Три иголки»", "static/b_first.png")),
-    ("b50", (50, "📈 «Всё идёт по плану»", "static/b50.png")),
+    ("b50", (50, "✨ «Ёлочка-красавица»", "static/b50.png")),
     ("b100", (100, "💫 «Почти как у бабушки»", "static/b100.png")),
-    ("b150", (150, "⭐ «Звезда района»", "static/b150.png")),
-    ("b250", (250, "🏙 «Городская ёлка»", "static/b250.png")),
+    ("b150", (150, "⭐ «Звезда вечеринки»", "static/b150.png")),
+    ("b250", (250, "🏙 «Гордость города»", "static/b250.png")),
     ("b400", (400, "📰 «Местные в шоке»", "static/b400.png")),
-    ("b500", (500, "🗿 «Лесной босс»", "static/b500.png")),
+    ("b500", (500, "👑 «Царица леса»", "static/b500.png")),
     ("b600", (600, "🛰 «Видно из космоса»", "static/b600.png")),
     ("b750", (750, "☢️ «Хвойная угроза»", "static/b750.png")),
-    ("b1000", (1000, "🌌 «Ёлка галактического масштаба»", "static/b1000.png")),
+    ("b1000", (1000, "🌌 «Галактическая ёлка»", "static/b1000.png")),
 ]
 TIER_ORDER = [c for c, _ in TREE_TIERS]
 TIER_THRESHOLDS = {c: t[0] for c, t in TREE_TIERS}
@@ -204,22 +204,22 @@ def tree_progress_line(ornaments: int) -> str:
         return f"{tree_title(ornaments)} — высшее звание достигнуто! 🏆"
     nxt_code, nxt_thr = nxt
     return (f"{tree_title(ornaments)} — до {TIER_TITLES[nxt_code]} "
-            f"нужно ещё {nxt_thr - ornaments} шаров")
+            f"нужно шаров — {nxt_thr - ornaments}")
 
 
 ACH_DEFS = {
     # code: (заголовок, предикат от row users)
     "take_part": ("🎄 «Я в деле!» — участник ивента", lambda u: True),
-    "decor_10": ("✨ 10 украшений", lambda u: u["decor_total"] >= 10),
-    "decor_50": ("✨ 50 украшений", lambda u: u["decor_total"] >= 50),
+    "decor_10": ("✨ Первая гирлянда", lambda u: u["decor_total"] >= 10),
+    "decor_50": ("✨ Новогодний блеск", lambda u: u["decor_total"] >= 50),
     "streak_3": ("🔥 Серия 3 дня", lambda u: u["best_streak"] >= 3),
     "streak_7": ("🔥 Серия 7 дней", lambda u: u["best_streak"] >= 7),
     "streak_14": ("🔥 Серия 14 дней", lambda u: u["best_streak"] >= 14),
     "streak_21": ("🔥 Серия 21 день", lambda u: u["best_streak"] >= 21),
     "streak_28": ("🏆 Серия 28 дней", lambda u: u["best_streak"] >= 28),
     "first_snow": ("❄️ Первый снежок", lambda u: u["snowballs_sent"] >= 1),
-    "snow_25": ("❄️ 25 отправленных снежков", lambda u: u["snowballs_sent"] >= 25),
-    "recv_25": ("☃️ 25 полученных снежков", lambda u: u["snowballs_recv"] >= 25),
+    "snow_25": ("❄️ Снежный шторм", lambda u: u["snowballs_sent"] >= 25),
+    "recv_25": ("☃️ Снежная крепость", lambda u: u["snowballs_recv"] >= 25),
     # звания ёлки — пороги/названия/картинки описаны в TREE_TIERS выше
     **{c: (f"{t[1]} — {t[0]} шаров",
            (lambda n: (lambda u: u["ornaments"] >= n))(t[0]))

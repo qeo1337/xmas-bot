@@ -255,7 +255,7 @@ from views import tree_progress_line  # noqa: F401 (используется в 
 
 MENU_BUTTONS = [
     [("✨ Повесить шар", "decor"), ("❄️ Кинуть снежок", "snow_start")],
-    [("🏆 Мои номинации", "ranking"), ("👤 Статистика", "stats")],
+    [("🏆 Моё место", "ranking"), ("👤 Статистика", "stats")],
     [("🎄 Моя ёлка", "tree_view"), ("⏰ Напоминание", "rem:0:start")],
 ]
 
@@ -440,7 +440,7 @@ async def _refresh_all(bot) -> None:
             new_kb = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text=decor_text, callback_data="decor"),
                  InlineKeyboardButton(text=snow_text, callback_data="snow_start")],
-                [InlineKeyboardButton(text="🏆 Мои номинации", callback_data="ranking"),
+                [InlineKeyboardButton(text="🏆 Моё место", callback_data="ranking"),
                  InlineKeyboardButton(text="👤 Статистика", callback_data="stats")],
                 [InlineKeyboardButton(text="🎄 Моя ёлка", callback_data="tree_view"),
                  InlineKeyboardButton(text="⏰ Напоминание", callback_data="rem:0:start")],
@@ -532,7 +532,7 @@ async def cmd_start(message: Message):
     if not allowed:
         await message.answer(
             "😔 Кажется, тебя нет в списке участников ивента.\n"
-            "Если ты думаешь, что это ошибка — напиши организатору.")
+            "Если ты думаешь, что это ошибка — напиши @qeo1337.")
         await log_event(uid, uname or "?", "start_denied")
         return
 
@@ -651,7 +651,7 @@ async def cb_snow_throw(cb: CallbackQuery):
         return
     await cb.answer()
     me = await get_user(uid)
-    await cb.message.edit_text(f"❄️ Готово! {esc(res['target_display'])} теперь весь в снегу!")
+    await cb.message.edit_text(f"❄️ Готово! {esc(res['target_display'])} теперь целиком в снегу!")
     await log_event(uid, me["username"] or "", "snowball_sent", f"to id{target_id}")
     new_ach = await check_achievements(uid)
     if new_ach:
@@ -774,7 +774,7 @@ async def cmd_snow(message: Message, command: CommandObject):
                               "no_target": "⛔ Участник не найден."}.get(res["error"], "⛔ Ошибка"))
         return
     me = await get_user(uid)
-    await message.answer("❄️ Готово! " + esc(res["target_display"]) + " теперь весь в снегу!")
+    await message.answer("❄️ Готово! " + esc(res["target_display"]) + " теперь целиком в снегу!")
     await log_event(uid, me["username"] or "", "snowball_sent", f"to id{t['tg_id']}")
     new_ach = await check_achievements(uid)
     if new_ach:
