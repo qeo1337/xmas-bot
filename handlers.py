@@ -159,26 +159,27 @@ async def _text_message_inner(message: Message):
             return
         async with pool().acquire() as conn:
             rows = await conn.fetch(
-                """SELECT tg_id, display_name, username FROM users
-                   WHERE tg_id != $1 AND blocked = FALSE
-                     AND (
-                       LOWER(display_name) LIKE $2
-                       OR LOWER(SPLIT_PART(display_name, ' ', 1)) LIKE $2
-                       OR LOWER(SPLIT_PART(display_name, ' ', 2)) LIKE $2
-                     )
-                   ORDER BY display_name NULLS LAST LIMIT 10""",
+                """SELECT w.username, w.display_name,
+                          u.tg_id, u.blocked
+                   FROM whitelist w
+                   LEFT JOIN users u ON u.username = w.username
+                   WHERE w.username != (SELECT username FROM users WHERE tg_id = $1)
+                     AND LOWER(w.display_name) LIKE $2
+                   ORDER BY w.display_name NULLS LAST LIMIT 10""",
                 uid, f"%{query}%")
         log.info("snow search: uid=%s query=%r -> %d rows", uid, query, len(rows))
-        if not rows:
+        # Фильтруем: только зарегистрированные и не заблокированные
+        valid = [r for r in rows if r["tg_id"] is not None and not r["blocked"]]
+        if not valid:
             kb = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="⬅️ К списку", callback_data="snow_start")]])
             await message.answer(f"⛔ Никого не нашлось по «{query[:30]}»", reply_markup=kb)
             return
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(
-                text=esc((r["display_name"] or r["username"]) or f"id{r['tg_id']}")[:40],
+                text=esc((r["display_name"] or r["username"]) or "?")[:40],
                 callback_data=f"snow:{r['tg_id']}")]
-            for r in rows])
+            for r in valid])
         kb.inline_keyboard.append([InlineKeyboardButton(text="⬅️ К списку", callback_data="snow_start")])
         await message.answer(f"❄️ Найдено по «{query[:30]}»:", reply_markup=kb)
         return
