@@ -162,9 +162,9 @@ async def _text_message_inner(message: Message):
                 """SELECT w.username, w.display_name,
                           u.tg_id, u.blocked
                    FROM whitelist w
-                   LEFT JOIN users u ON u.username = w.username
-                   WHERE w.username != (SELECT username FROM users WHERE tg_id = $1)
-                     AND LOWER(w.display_name) LIKE $2
+                   LEFT JOIN users u ON u.username = w.username COLLATE NOCASE
+                   WHERE COALESCE(u.tg_id, -1) != $1
+                     AND LOWER(COALESCE(w.display_name, '')) LIKE $2
                    ORDER BY w.display_name NULLS LAST LIMIT 10""",
                 uid, f"%{query}%")
         log.info("snow search: uid=%s query=%r -> %d rows", uid, query, len(rows))
