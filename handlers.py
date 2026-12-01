@@ -478,7 +478,7 @@ async def reminder_scheduler(bot) -> None:
                         if last_sent.get(key) == now.strftime("%Y-%m-%d"):
                             continue
                         msg = (f"⏰ Ёлка ждёт!\n"
-                               f"У тебя {u['ornaments']} шар(а/ов), серия {u['streak']} дн.\n"
+                               f"У тебя {u['ornaments']} шаров, серия {u['streak']} дн.\n"
                                f"Повесь шар и закинь снежок ❄️")
                         await bot.send_message(u["tg_id"], msg)
                         last_sent[key] = now.strftime("%Y-%m-%d")
@@ -589,7 +589,7 @@ async def cb_decor(cb: CallbackQuery):
             await cb.answer("⛔ Недоступно", show_alert=True)
         return
 
-    lines = [f"✨ На ёлке стало на {res['balls']} шар(а/ов) больше."
+    lines = [f"✨ На ёлке стало на {res['balls']} шаров больше."
              + (f" (бонус серии: +{res['bonus']})" if res["bonus"] else "")]
     lines.append(f"🎄 Всего шаров: {res['ornaments']}")
     lines.append(f"🔥 Серия: {res['streak']} дн. | 🏆 Лучшая: {res['best']} дн.")
@@ -736,7 +736,7 @@ async def cmd_decor(message: Message):
         else:
             await message.answer("⛔ Недоступно")
         return
-    lines = [f"✨ +{res['balls']} шар(а/ов)." + (f" Бонус серии: +{res['bonus']}." if res["bonus"] else "")]
+    lines = [f"✨ +{res['balls']} шаров." + (f" Бонус серии: +{res['bonus']}." if res["bonus"] else "")]
     lines.append(f"🎄 Всего шаров: {res['ornaments']}")
     lines.append(f"🔥 Серия: {res['streak']} дн. | 🏆 Лучшая: {res['best']} дн.")
     new_ach = await check_achievements(uid)

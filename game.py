@@ -204,7 +204,7 @@ def tree_progress_line(ornaments: int) -> str:
         return f"{tree_title(ornaments)} — высшее звание достигнуто! 🏆"
     nxt_code, nxt_thr = nxt
     return (f"{tree_title(ornaments)} — до {TIER_TITLES[nxt_code]} "
-            f"нужно ещё {nxt_thr - ornaments} шар(а/ов)")
+            f"нужно ещё {nxt_thr - ornaments} шаров")
 
 
 ACH_DEFS = {
