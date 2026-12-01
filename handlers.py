@@ -656,7 +656,7 @@ async def cb_snow_start(cb: CallbackQuery):
 @router.callback_query(F.data == "snow_search")
 async def cb_snow_search(cb: CallbackQuery):
     """🔍 Поиск: пользователь присылает имя — показываем совпадения кнопками."""
-    await cb.answer("Пришли имя или фамилию (можно часть) — например: «Бурт» или «Наталья». Логин тоже подойдёт.", show_alert=True)
+    await cb.answer("Пришли часть фамилии, или Фамилию Имя, например Фам или Фамилия Имя\n\nЕсли знаешь логин, можно указать его", show_alert=True)
     _snow_search_pending.add(cb.from_user.id)
     log.info("snow search: pending added uid=%s", cb.from_user.id)
 
