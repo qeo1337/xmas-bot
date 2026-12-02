@@ -851,6 +851,7 @@ async def cmd_admin(message: Message):
         f"🛠 Админ-панель\n\n"
         f"/admin_stats — сводка + последние события\n"
         f"/admin_list — все участники с полными данными\n"
+        f"/admin_unreg — кто из whitelist ещё не в боте\n"
         f"/admin_rating — топ по номинациям\n"
         f"/admin_add username — добавить в whitelist\n"
         f"/admin_remove username — убрать из whitelist\n"
@@ -876,6 +877,25 @@ async def cmd_admin_list(message: Message):
     if not is_admin(message.from_user.id):
         return
     await message.answer(await admin_participants_text())
+
+
+@router.message(Command("admin_unreg"))
+async def cmd_admin_unreg(message: Message):
+    if not is_admin(message.from_user.id):
+        return
+    async with pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT w.username, w.display_name FROM whitelist w
+               LEFT JOIN users u ON lower(u.username) = lower(w.username)
+               WHERE u.tg_id IS NULL
+               ORDER BY w.display_name NULLS LAST""")
+    if not rows:
+        await message.answer("🎉 Все из whitelist уже зарегистрированы!")
+        return
+    out = [f"📋 Не зарегистрировались ({len(rows)}):", ""]
+    for r in rows:
+        out.append(f"· {esc(r['display_name'] or r['username'])} (@{r['username']})")
+    await message.answer("\n".join(out))
 
 
 @router.message(Command("admin_rating"))
