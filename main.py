@@ -10,6 +10,7 @@ from aiogram.enums import ParseMode
 
 from config import Config
 from database import init_db, load_whitelist
+from game import backfill_milestones
 from handlers import router, reminder_scheduler
 
 logging.basicConfig(level=logging.INFO,
@@ -22,6 +23,7 @@ async def main():
         raise SystemExit("BOT_TOKEN is not set — fill .env (see .env.example)")
 
     await init_db()
+    await backfill_milestones()
     added = await load_whitelist()
     log.info("Whitelist loaded from file: %d entries", len(added))
 

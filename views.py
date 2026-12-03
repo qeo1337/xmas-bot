@@ -112,7 +112,7 @@ async def my_ranking_text(uid: int) -> str:
         else:
             line = f"{desc}: {rank} место из {total}"
             if lead > 0:
-                line += f" (до лидера {lead} {unit})"
+                line += f" (до лидера осталось {lead} {unit})"
             text += f"\n{title}\n{line}\n"
     text += "\nПолный рейтинг скрыт до финала ивента 🎁"
     return text

@@ -53,3 +53,14 @@ CREATE INDEX IF NOT EXISTS idx_users_sent ON users (snowballs_sent DESC);
 CREATE INDEX IF NOT EXISTS idx_users_recv ON users (snowballs_recv DESC);
 CREATE INDEX IF NOT EXISTS idx_users_streak ON users (best_streak DESC);
 CREATE INDEX IF NOT EXISTS idx_event_log_ts ON event_log (ts);
+
+-- Моменты достижения рекордов: для честной сортировки при равенстве значений
+-- (кто первым достиг N — тот выше, не кто раньше зарегистрировался)
+CREATE TABLE IF NOT EXISTS milestones (
+    tg_id       BIGINT NOT NULL REFERENCES users(tg_id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL,          -- ornaments / snipers / snowmen / decorators
+    value       INTEGER NOT NULL,       -- достигнутое значение
+    achieved_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (tg_id, kind, value)
+);
+CREATE INDEX IF NOT EXISTS idx_milestones_kind_value ON milestones (kind, value DESC, achieved_at ASC);

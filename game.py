@@ -76,6 +76,8 @@ async def decorate(uid: int) -> dict:
                WHERE tg_id = $1""",
             uid, balls, now, new_streak, new_last_day,
         )
+        await _record_milestone(conn, uid, 'ornaments', u['ornaments'] + balls)
+        await _record_milestone(conn, uid, 'decorators', max(u['best_streak'], new_streak))
         return {
             "ok": True, "balls": balls, "bonus": bonus,
             "streak": new_streak, "best": max(u["best_streak"], new_streak),
@@ -142,6 +144,8 @@ async def throw_snowball(from_id: int, to_id: int) -> dict:
         await conn.execute(
             "UPDATE users SET snowballs_recv = snowballs_recv + 1 WHERE tg_id = $1",
             to_id)
+        await _record_milestone(conn, from_id, 'snipers', a['snowballs_sent'] + 1)
+        await _record_milestone(conn, to_id, 'snowmen', b['snowballs_recv'] + 1)
         return {"ok": True,
                 "target_login": b["username"] or f"id{to_id}",
                 "target_display": b["display_name"] or b["username"] or f"id{to_id}"}
@@ -256,13 +260,65 @@ async def user_achievements(uid: int) -> list[str]:
         return [ACH_DEFS[r["code"]][0] for r in rows if r["code"] in ACH_DEFS]
 
 
+
+async def _record_milestone(conn, uid: int, kind: str, value: int) -> None:
+    """Записать, что пользователь достиг значения `value` в категории `kind`.
+    Пишется только при новом максимуме — ON CONFLICT DO NOTHING."""
+    if value <= 0:
+        return
+    await conn.execute(
+        """INSERT INTO milestones (tg_id, kind, value, achieved_at)
+           VALUES ($1, $2, $3, now())
+           ON CONFLICT (tg_id, kind, value) DO NOTHING""",
+        uid, kind, value)
+
+
+async def backfill_milestones() -> None:
+    """Однократный бэктрил: для текущих максимумов записать achieved_at = registered_at.
+    Вызывается при старте бота; безопасен к повторному запуску (ON CONFLICT DO NOTHING)."""
+    async with pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT tg_id, registered_at, ornaments, snowballs_sent,
+                      snowballs_recv, best_streak
+               FROM users WHERE blocked = FALSE""")
+        for r in rows:
+            for kind, val in [("ornaments", r["ornaments"]),
+                              ("snipers", r["snowballs_sent"]),
+                              ("snowmen", r["snowballs_recv"]),
+                              ("decorators", r["best_streak"])]:
+                if val > 0:
+                    await conn.execute(
+                        """INSERT INTO milestones (tg_id, kind, value, achieved_at)
+                           VALUES ($1, $2, $3, $4)
+                           ON CONFLICT (tg_id, kind, value) DO NOTHING""",
+                        r["tg_id"], kind, val, r["registered_at"])
+
+
 # ---------------------------------------------------------------- рейтинги
 
 RATING_KINDS = {
-    "ornaments": "SELECT tg_id, display_name, username, ornaments AS value FROM users WHERE blocked = FALSE ORDER BY ornaments DESC, registered_at LIMIT $1",
-    "snipers": "SELECT tg_id, display_name, username, snowballs_sent AS value FROM users WHERE blocked = FALSE ORDER BY snowballs_sent DESC, registered_at LIMIT $1",
-    "snowmen": "SELECT tg_id, display_name, username, snowballs_recv AS value FROM users WHERE blocked = FALSE ORDER BY snowballs_recv DESC, registered_at LIMIT $1",
-    "decorators": "SELECT tg_id, display_name, username, best_streak AS value FROM users WHERE blocked = FALSE ORDER BY best_streak DESC, registered_at LIMIT $1",
+    # При равенстве значений — выигрывает тот, кто раньше достиг этого значения
+    # (milestones.achieved_at), а не тот, кто раньше зарегистрировался.
+    "ornaments": ("SELECT u.tg_id, u.display_name, u.username, u.ornaments AS value "
+                  "FROM users u "
+                  "LEFT JOIN milestones m ON m.tg_id = u.tg_id AND m.kind = 'ornaments' AND m.value = u.ornaments "
+                  "WHERE u.blocked = FALSE "
+                  "ORDER BY u.ornaments DESC, m.achieved_at ASC NULLS LAST, u.registered_at ASC LIMIT $1"),
+    "snipers": ("SELECT u.tg_id, u.display_name, u.username, u.snowballs_sent AS value "
+                "FROM users u "
+                "LEFT JOIN milestones m ON m.tg_id = u.tg_id AND m.kind = 'snipers' AND m.value = u.snowballs_sent "
+                "WHERE u.blocked = FALSE "
+                "ORDER BY u.snowballs_sent DESC, m.achieved_at ASC NULLS LAST, u.registered_at ASC LIMIT $1"),
+    "snowmen": ("SELECT u.tg_id, u.display_name, u.username, u.snowballs_recv AS value "
+                "FROM users u "
+                "LEFT JOIN milestones m ON m.tg_id = u.tg_id AND m.kind = 'snowmen' AND m.value = u.snowballs_recv "
+                "WHERE u.blocked = FALSE "
+                "ORDER BY u.snowballs_recv DESC, m.achieved_at ASC NULLS LAST, u.registered_at ASC LIMIT $1"),
+    "decorators": ("SELECT u.tg_id, u.display_name, u.username, u.best_streak AS value "
+                   "FROM users u "
+                   "LEFT JOIN milestones m ON m.tg_id = u.tg_id AND m.kind = 'decorators' AND m.value = u.best_streak "
+                   "WHERE u.blocked = FALSE "
+                   "ORDER BY u.best_streak DESC, m.achieved_at ASC NULLS LAST, u.registered_at ASC LIMIT $1"),
 }
 
 
@@ -272,21 +328,30 @@ async def leaderboard(kind: str, limit: int = 5) -> list:
 
 
 async def rank_of(uid: int, kind: str) -> tuple[int, int, int]:
-    """(место, всего участников, значение лидера) — для анонимной обратной связи."""
+    """(место, всего участников, разница до лидера) — для анонимной обратной связи."""
     col = {"ornaments": "ornaments", "snipers": "snowballs_sent",
            "snowmen": "snowballs_recv", "decorators": "best_streak"}[kind]
     async with pool().acquire() as conn:
         total = await conn.fetchval(
-            f"SELECT COUNT(*) FROM users WHERE blocked = FALSE")
+            "SELECT COUNT(*) FROM users WHERE blocked = FALSE")
         me = await conn.fetchval(f"SELECT {col} FROM users WHERE tg_id = $1 AND blocked = FALSE", uid)
         if me is None:
-            return 0, total, 0
+            return 0, total or 0, 0
+        me_ts = await conn.fetchval(
+            "SELECT achieved_at FROM milestones WHERE tg_id = $1 AND kind = $2 AND value = $3",
+            uid, kind, me)
         rank = await conn.fetchval(
-            f"""SELECT COUNT(*) + 1 FROM users
-                WHERE blocked = FALSE AND ({col} > $1
-                   OR ({col} = $1 AND registered_at <
-                       (SELECT registered_at FROM users WHERE tg_id = $2)))""",
-            me, uid)
+            f"""SELECT COUNT(*) + 1 FROM users u
+                LEFT JOIN milestones m ON m.tg_id = u.tg_id AND m.kind = $2 AND m.value = u.{col}
+                WHERE u.blocked = FALSE AND (
+                    u.{col} > $1
+                    OR (u.{col} = $1 AND (
+                        (m.achieved_at IS NOT NULL AND m.achieved_at < COALESCE($3, '9999'::timestamptz))
+                        OR (m.achieved_at IS NULL AND $3 IS NULL AND u.tg_id < $4)
+                    ))
+                )""",
+            me, kind, me_ts, uid)
         lead = await conn.fetchval(
             f"SELECT {col} FROM users WHERE blocked = FALSE ORDER BY {col} DESC LIMIT 1")
-        return rank, total or 0, lead or 0
+        diff = (lead or 0) - me
+        return rank, total or 0, max(diff, 0)
