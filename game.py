@@ -346,8 +346,8 @@ async def rank_of(uid: int, kind: str) -> tuple[int, int, int]:
                 WHERE u.blocked = FALSE AND (
                     u.{col} > $1
                     OR (u.{col} = $1 AND (
-                        (m.achieved_at IS NOT NULL AND m.achieved_at < COALESCE($3, '9999'::timestamptz))
-                        OR (m.achieved_at IS NULL AND $3 IS NULL AND u.tg_id < $4)
+                        (m.achieved_at IS NOT NULL AND ($3::timestamptz IS NULL OR m.achieved_at < $3::timestamptz))
+                        OR (m.achieved_at IS NULL AND $3::timestamptz IS NULL AND u.tg_id < $4)
                     ))
                 )""",
             me, kind, me_ts, uid)
