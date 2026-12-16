@@ -771,6 +771,9 @@ async def cb_gift_start(cb: CallbackQuery):
     u = await get_user(uid)
     if not u or u["blocked"]:
         return
+    if not _gift_available(uid):
+        await cb.answer(_gift_lock_text(), show_alert=True)
+        return
     today = now_local().date()
     if today < Config.EVENT_START:
         await cb.answer("⏳ Игра ещё не началась!", show_alert=True)
@@ -836,6 +839,9 @@ async def cmd_gift(message: Message, command: CommandObject):
     uid = message.from_user.id
     u = await get_user(uid)
     if not u or u["blocked"]:
+        return
+    if not _gift_available(uid):
+        await message.answer(_gift_lock_text())
         return
     today = now_local().date()
     if today < Config.EVENT_START:
@@ -1029,6 +1035,23 @@ async def cmd_menu(message: Message):
 
 def is_admin(uid: int) -> bool:
     return uid in Config.ADMIN_IDS
+
+
+GIFT_LOCK_MSG = "🎁 Открытие подарков {open_date} 09:00 МСК. До этого — только для админа."
+
+
+def _gift_available(uid: int) -> bool:
+    """Подарки: до GIFT_OPEN_AT 09:00 МСК — только админ, после — все."""
+    if is_admin(uid):
+        return True
+    now_dt = now_local()
+    opens = datetime.datetime(Config.GIFT_OPEN_AT.year, Config.GIFT_OPEN_AT.month,
+                              Config.GIFT_OPEN_AT.day, 9, 0, tzinfo=Config.TZ)
+    return now_dt >= opens
+
+
+def _gift_lock_text() -> str:
+    return GIFT_LOCK_MSG.format(open_date=Config.GIFT_OPEN_AT.strftime("%d.%m"))
 
 
 @router.message(Command("admin"))

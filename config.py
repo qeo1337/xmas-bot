@@ -35,6 +35,7 @@ class Config:
     REGISTRATION_END = _env_date("REGISTRATION_END", f"{datetime.date.today().year}-12-02")
     EVENT_START = _env_date("EVENT_START", f"{datetime.date.today().year}-12-01")
     EVENT_END = _env_date("EVENT_END", f"{datetime.date.today().year}-12-31")
+    GIFT_OPEN_AT = _env_date("GIFT_OPEN_AT", f"{datetime.date.today().year}-12-18")
 
     # Бонус серии "Садовода", см: при серии N дней берётся максимальный ключ <= N
     STREAK_BONUS = {1: 0, 2: 1, 3: 2, 5: 3, 7: 5, 14: 7, 21: 10, 28: 12}
