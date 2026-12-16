@@ -174,7 +174,7 @@ async def gift_target_eligible(conn, to_id: int, from_id: int = None) -> bool:
                    OR (m.achieved_at IS NULL AND $3::timestamptz IS NULL AND u.tg_id < $4::bigint)
                ))
            )""",
-        t["ornaments"], to_id,
+        t["ornaments"],
         await conn.fetchval(
             "SELECT achieved_at FROM milestones WHERE tg_id = $1 AND kind = 'ornaments' AND value = $2",
             to_id, t["ornaments"]),

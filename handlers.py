@@ -325,7 +325,7 @@ MENU_BUTTONS = [
     [("✨ Повесить шар", "decor"), ("❄️ Кинуть снежок", "snow_start")],
     [("🎁 Подарить шар", "gift_start"), ("🏆 Моё место", "ranking")],
     [("👤 Статистика", "stats"), ("🎄 Моя ёлка", "tree_view")],
-    [("⏰ Напоминание", "rem:0:start"), ("⬅️ Меню", "menu")],
+    [("⏰ Напоминание", "rem:0:start")],
 ]
 
 MENU_KEYBOARD = InlineKeyboardMarkup(inline_keyboard=[
