@@ -64,3 +64,15 @@ CREATE TABLE IF NOT EXISTS milestones (
     PRIMARY KEY (tg_id, kind, value)
 );
 CREATE INDEX IF NOT EXISTS idx_milestones_kind_value ON milestones (kind, value DESC, achieved_at ASC);
+
+-- Подарки шарами: раз в сутки можно повесить шары другому (не топ-5 по украшениям).
+-- balls = 1 + бонус серии отправителя (как у своего шаринга).
+CREATE TABLE IF NOT EXISTS gift_shares (
+    id         BIGSERIAL PRIMARY KEY,
+    from_tg_id BIGINT NOT NULL REFERENCES users(tg_id) ON DELETE CASCADE,
+    to_tg_id   BIGINT NOT NULL REFERENCES users(tg_id) ON DELETE CASCADE,
+    balls      INTEGER NOT NULL,
+    ts         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_gift_shares_from ON gift_shares (from_tg_id, ts DESC);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_gift_day DATE;

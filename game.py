@@ -151,6 +151,67 @@ async def throw_snowball(from_id: int, to_id: int) -> dict:
                 "target_display": b["display_name"] or b["username"] or f"id{to_id}"}
 
 
+# ---------------------------------------------------------------- подарки
+
+async def gift_target_eligible(conn, to_id: int, from_id: int = None) -> bool:
+    """Можно ли дарить: не сам, не заблокирован, ниже топ-5 по украшениям
+    (ранг считается ровно как в рейтинге: ornaments DESC, milestones, reg, tg_id)."""
+    t = await conn.fetchrow("SELECT * FROM users WHERE tg_id = $1", to_id)
+    if not t or t["blocked"]:
+        return False
+    if from_id is not None and to_id == from_id:
+        return False
+    ahead = await conn.fetchval(
+        """SELECT COUNT(*) FROM users u
+           LEFT JOIN milestones m ON m.tg_id = u.tg_id AND m.kind = 'ornaments'
+                AND m.value = u.ornaments
+           WHERE u.blocked = FALSE AND (
+               u.ornaments > $1
+               OR (u.ornaments = $1 AND (
+                   (m.achieved_at IS NOT NULL AND m.achieved_at < COALESCE($3::timestamptz, now() + interval '100 years'))
+                   OR (m.achieved_at IS NOT NULL AND $3::timestamptz IS NOT NULL AND m.achieved_at = $3::timestamptz
+                       AND u.tg_id < $4::bigint)
+                   OR (m.achieved_at IS NULL AND $3::timestamptz IS NULL AND u.tg_id < $4::bigint)
+               ))
+           )""",
+        t["ornaments"], to_id,
+        await conn.fetchval(
+            "SELECT achieved_at FROM milestones WHERE tg_id = $1 AND kind = 'ornaments' AND value = $2",
+            to_id, t["ornaments"]),
+        to_id)
+    return ahead < 5
+
+
+async def share_gift(from_id: int, to_id: int) -> dict:
+    """Раз в сутки — шары с бонусом серии отправителя пользователю вне топ-5."""
+    now = now_local()
+    async with pool().acquire() as conn:
+        a = await conn.fetchrow("SELECT * FROM users WHERE tg_id = $1 FOR UPDATE", from_id)
+        if not a:
+            return {"ok": False, "error": "no_user"}
+        if a["blocked"]:
+            return {"ok": False, "error": "blocked"}
+        if a["last_gift_day"] == now.date():
+            return {"ok": False, "error": "already_today"}
+        if not await gift_target_eligible(conn, to_id, from_id):
+            return {"ok": False, "error": "target_top5"}
+        balls = BASE_GROWTH + Config.streak_bonus(a["streak"])
+        await conn.execute(
+            """UPDATE users SET ornaments = ornaments + $2, decor_total = decor_total + 1,
+                   last_gift_day = $3, gifts_sent = gifts_sent + 1
+               WHERE tg_id = $1""",
+            from_id, balls, now.date())
+        await conn.execute(
+            "INSERT INTO gift_shares (from_tg_id, to_tg_id, balls) VALUES ($1, $2, $3)",
+            from_id, to_id, balls)
+        b = await conn.fetchrow(
+            "SELECT ornaments, display_name, username FROM users WHERE tg_id = $1", to_id)
+        await _record_milestone(conn, to_id, 'ornaments', b["ornaments"] + balls)
+        return {"ok": True, "balls": balls,
+                "target_display": b["display_name"] or b["username"] or f"id{to_id}",
+                "target_ornaments": b["ornaments"] + balls}
+
+
 # ---------------------------------------------------------------- достижения
 
 # ---------------------------------------------------------------- звания ёлки
@@ -224,6 +285,8 @@ ACH_DEFS = {
     "first_snow": ("❄️ Первый снежок", lambda u: u["snowballs_sent"] >= 1),
     "snow_25": ("❄️ Снежный шторм", lambda u: u["snowballs_sent"] >= 25),
     "recv_25": ("☃️ Снежная крепость", lambda u: u["snowballs_recv"] >= 25),
+    "gift_1": ("🎁 «Щедрая рука» — первый подарок", lambda u: u["gifts_sent"] >= 1),
+    "gift_5": ("🎁 «Щедрый садовник» — 5 подарков", lambda u: u["gifts_sent"] >= 5),
     # звания ёлки — пороги/названия/картинки описаны в TREE_TIERS выше
     **{c: (f"{t[1]} — {t[0]} шаров",
            (lambda n: (lambda u: u["ornaments"] >= n))(t[0]))

@@ -15,7 +15,7 @@ from database import (get_user, is_whitelisted, whitelist_display_name, log_even
                      registration_state, register_user)
 from game import (fmt_delta, fmt_next_time, next_decor_at, snowball_left, throw_snowball,
                   user_achievements, decorate, check_achievements,
-                  TIER_IMAGES, current_tree_tier)
+                  TIER_IMAGES, current_tree_tier, share_gift, gift_target_eligible)
 from views import tree_progress_line
 from views import (admin_participants_text, admin_rating_text, admin_stats_text,
                    menu_text, my_ranking_text, name_of, stats_text, esc)
@@ -149,6 +149,50 @@ async def text_message_router(message: Message):
 async def _text_message_inner(message: Message):
     uid = message.from_user.id
 
+    # 0) Поиск по имени (для подарка): пользователь прислал имя после запроса
+    if uid in _gift_search_pending:
+        _gift_search_pending.discard(uid)
+        query = (message.text or "").strip().lower()
+        if len(query) < 2:
+            await message.answer("🎁 Слишком коротко — минимум 2 буквы. Ещё раз:")
+            return
+        async with pool().acquire() as conn:
+            rows = await conn.fetch(
+                """SELECT w.username, w.display_name,
+                          u.tg_id, u.blocked
+                   FROM whitelist w
+                   LEFT JOIN users u
+                          ON u.username IS NOT NULL
+                         AND lower(u.username) = lower(w.username)
+                   WHERE COALESCE(u.tg_id, $1) != $1
+                     AND (lower(coalesce(w.display_name, '')) LIKE $2
+                        OR lower(w.username) LIKE $2)
+                   ORDER BY w.display_name NULLS LAST
+                   LIMIT 10""",
+                uid, f"%{query}%")
+        # фильтрация: только зарегистрированные вне топ-5
+        async with pool().acquire() as conn:
+            filtered = []
+            for r in rows:
+                if r["blocked"] or r["tg_id"] is None:
+                    continue
+                if await gift_target_eligible(conn, r["tg_id"], uid):
+                    filtered.append(r)
+        if not filtered:
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="⬅️ К списку", callback_data="gift_start")]])
+            await message.answer(f"⛔ Никого подходящего не нашлось по «{query[:30]}»\n(только вне топ-5 по украшениям)", reply_markup=kb)
+            return
+        kb_rows = []
+        for r in sorted(filtered, key=lambda r: (r["display_name"] or r["username"] or "").lower()):
+            kb_rows.append([InlineKeyboardButton(
+                text=esc((r["display_name"] or r["username"] or "?"))[:40],
+                callback_data=f"gift:{r['tg_id']}")])
+        kb_rows.append([InlineKeyboardButton(text="⬅️ К списку", callback_data="gift_start")])
+        kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
+        await message.answer(f"🎁 Найдено по «{query[:30]}»:", reply_markup=kb)
+        return
+
     # 1) Поиск по имени (для снежков): пользователь прислал имя после запроса
     if uid in _snow_search_pending:
         _snow_search_pending.discard(uid)
@@ -279,8 +323,9 @@ from views import tree_progress_line  # noqa: F401 (используется в 
 
 MENU_BUTTONS = [
     [("✨ Повесить шар", "decor"), ("❄️ Кинуть снежок", "snow_start")],
-    [("🏆 Моё место", "ranking"), ("👤 Статистика", "stats")],
-    [("🎄 Моя ёлка", "tree_view"), ("⏰ Напоминание", "rem:0:start")],
+    [("🎁 Подарить шар", "gift_start"), ("🏆 Моё место", "ranking")],
+    [("👤 Статистика", "stats"), ("🎄 Моя ёлка", "tree_view")],
+    [("⏰ Напоминание", "rem:0:start"), ("⬅️ Меню", "menu")],
 ]
 
 MENU_KEYBOARD = InlineKeyboardMarkup(inline_keyboard=[
@@ -696,6 +741,148 @@ async def cb_snow_throw(cb: CallbackQuery):
 
 # ---------------------------------------------------------------- рейтинг (анонимный) и статистика
 
+# ---------------------------------------------------------------- подарки (шары с бонусом серии)
+
+async def _gift_picker_kb(uid: int) -> InlineKeyboardMarkup:
+    """Цели подарка: только зарегистрированные вне топ-5 по украшениям + поиск."""
+    async with pool().acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT u.tg_id, u.display_name, u.username
+               FROM users u
+               WHERE u.tg_id != $1 AND u.blocked = FALSE
+               ORDER BY u.display_name NULLS LAST""", uid)
+        eligible = [r for r in rows if await gift_target_eligible(conn, r["tg_id"], uid)]
+    eligible.sort(key=lambda r: (r["display_name"] or r["username"] or "").lower())
+    eligible = eligible[:40]
+    kb_rows = [
+        [InlineKeyboardButton(
+            text=esc((r["display_name"] or r["username"] or f"id{r['tg_id']}"))[:40],
+            callback_data=f"gift:{r['tg_id']}")]
+        for r in eligible]
+    kb_rows.append([InlineKeyboardButton(text="🔍 Поиск по имени", callback_data="gift_search")])
+    if not eligible:
+        kb_rows.append([InlineKeyboardButton(text="⬅️ К списку", callback_data="gift_start")])
+    return InlineKeyboardMarkup(inline_keyboard=kb_rows)
+
+
+@router.callback_query(F.data == "gift_start")
+async def cb_gift_start(cb: CallbackQuery):
+    uid = cb.from_user.id
+    u = await get_user(uid)
+    if not u or u["blocked"]:
+        return
+    today = now_local().date()
+    if today < Config.EVENT_START:
+        await cb.answer("⏳ Игра ещё не началась!", show_alert=True)
+        return
+    if today > Config.EVENT_END:
+        await cb.answer("🏁 Ивент завершён.", show_alert=True)
+        return
+    if u["last_gift_day"] == today:
+        await cb.answer("🎁 Подарок на сегодня уже отправлен. Следующий — завтра.", show_alert=True)
+        return
+    bonus = Config.streak_bonus(u["streak"])
+    balls = 1 + bonus
+    lines = [f"🎁 Раз в сутки можно подарить шары с бонусом серии."]
+    lines.append(f"Твоя серия {u['streak']} дн. → уйдёт {balls} шаров"
+                 + (f" (бонус серии +{bonus})" if bonus else " (без бонуса)"))
+    lines.append("Только для тех, кто ниже 5-го места по украшениям.")
+    kb = await _gift_picker_kb(uid)
+    await cb.message.answer("\n".join(lines), reply_markup=kb)
+    await cb.answer()
+
+
+@router.callback_query(F.data == "gift_search")
+async def cb_gift_search(cb: CallbackQuery):
+    """🔍 Поиск: пользователь присылает имя — показываем совпадения кнопками."""
+    await cb.answer("🔍 Для поиска пришли часть Фамилии или логин\n\nНапример: «Хаби» или «qeo1337»", show_alert=True)
+    _gift_search_pending.add(cb.from_user.id)
+
+
+@router.callback_query(F.data.startswith("gift:"))
+async def cb_gift_throw(cb: CallbackQuery):
+    uid = cb.from_user.id
+    await touch(uid)
+    target_id = int(cb.data.split(":")[1])
+    res = await share_gift(uid, target_id)
+    me = await get_user(uid)
+    if not res["ok"]:
+        msg = {"already_today": "🎁 Подарок на сегодня уже отправлен.",
+               "target_top5": "⛔ Этот человек сейчас в топ-5 по украшениям — подарки не положены.",
+               "no_target": "⛔ Участник не найден.",
+               "blocked": "⛔ Недоступно"}.get(res["error"], "⛔ Ошибка")
+        await cb.answer(msg, show_alert=True)
+        return
+    await cb.answer()
+    await log_event(uid, (me or {}).get("username") or "", "gift_sent",
+                    f"to id{target_id} +{res['balls']}")
+    lines = [f"🎁 Готово! {esc(res['target_display'])} получил {res['balls']} шаров с твоей ёлки."]
+    lines.append(f"Теперь у них {res['target_ornaments']} шаров.")
+    new_ach = await check_achievements(uid)
+    if new_ach:
+        lines.append("\n🏅 Достижения: " + ", ".join(new_ach))
+    await cb.message.edit_text("\n".join(lines[:1]))
+    await cb.message.answer("\n".join(lines))
+    try:
+        await cb.bot.send_message(
+            target_id, f"🎁 {name_of(me)} подарил(а) тебе {res['balls']} шаров для твоей ёлки!")
+    except Exception:
+        pass
+
+
+@router.message(Command("gift"))
+async def cmd_gift(message: Message, command: CommandObject):
+    """Текстовый дубль: /gift [username|id]."""
+    uid = message.from_user.id
+    u = await get_user(uid)
+    if not u or u["blocked"]:
+        return
+    today = now_local().date()
+    if today < Config.EVENT_START:
+        await message.answer("⏳ Игра ещё не началась!")
+        return
+    if today > Config.EVENT_END:
+        await message.answer("🏁 Ивент завершён.")
+        return
+    if u["last_gift_day"] == today:
+        await message.answer("🎁 Подарок на сегодня уже отправлен. Следующий — завтра.")
+        return
+    arg = (command.args or "").strip().lstrip("@")
+    async with pool().acquire() as conn:
+        target = None
+        if arg.isdigit():
+            target = await conn.fetchrow("SELECT * FROM users WHERE tg_id = $1", int(arg))
+        elif arg:
+            target = await conn.fetchrow(
+                "SELECT * FROM users WHERE lower(username) = lower($1)", arg)
+    if not arg:
+        await message.answer("Используй кнопку «🎁 Подарить шар» в меню или /gift @username")
+        return
+    if not target:
+        await message.answer(f"⛔ Участник «{arg[:30]}» не найден.")
+        return
+    res = await share_gift(uid, target["tg_id"])
+    if not res["ok"]:
+        msg = {"already_today": "🎁 Подарок на сегодня уже отправлен.",
+               "target_top5": "⛔ Этот человек сейчас в топ-5 по украшениям — подарки не положены.",
+               "no_target": "⛔ Участник не найден.",
+               "blocked": "⛔ Недоступно"}.get(res["error"], "⛔ Ошибка")
+        await message.answer(msg)
+        return
+    await log_event(uid, u["username"] or "", "gift_sent", f"to id{target['tg_id']} +{res['balls']}")
+    lines = [f"🎁 Готово! {esc(res['target_display'])} получил {res['balls']} шаров с твоей ёлки.",
+             f"Теперь у них {res['target_ornaments']} шаров."]
+    new_ach = await check_achievements(uid)
+    if new_ach:
+        lines.append("🏅 Достижения: " + ", ".join(new_ach))
+    await message.answer("\n".join(lines))
+    try:
+        await message.bot.send_message(
+            target["tg_id"], f"🎁 {name_of(u)} подарил(а) тебе {res['balls']} шаров для твоей ёлки!")
+    except Exception:
+        pass
+
+
 @router.callback_query(F.data == "ranking")
 async def cb_ranking(cb: CallbackQuery):
     u = await get_user(cb.from_user.id)
@@ -727,6 +914,7 @@ async def cb_menu(cb: CallbackQuery):
 
 
 _snow_search_pending: set[int] = set()
+_gift_search_pending: set[int] = set()
 
 
 async def _snow_picker_kb(uid: int) -> InlineKeyboardMarkup:

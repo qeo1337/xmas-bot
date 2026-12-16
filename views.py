@@ -64,6 +64,7 @@ async def menu_text(u, commands: dict[str, str] | None = None) -> str:
         f"{_decor_line(u, now)}\n"
         f"❄️ Снежков сегодня: {sb} | Отправлено всего: {u['snowballs_sent']}\n"
         f"☃️ Получено снежков: {u['snowballs_recv']}\n"
+        f"🎁 Подарков отправлено: {u['gifts_sent']} (сегодня: {'да' if u['last_gift_day'] == now.date() else 'нет'})\n"
         f"🔥 Серия: {u['streak']} дн. | 🏆 Лучшая: {u['best_streak']} дн."
         + ("\n\n" + "\n".join(cmd_lines) if cmd_lines else ""))
 
@@ -77,7 +78,9 @@ async def stats_text(u) -> str:
         f"🔥 Текущая серия: {u['streak']} дн.\n"
         f"🏆 Лучшая серия: {u['best_streak']} дн.\n"
         f"❄️ Отправлено снежков: {u['snowballs_sent']}\n"
-        f"☃️ Получено снежков: {u['snowballs_recv']}\n\n"
+        f"☃️ Получено снежков: {u['snowballs_recv']}\n"
+        f"🎁 Подарков отправлено: {u['gifts_sent']}\n"
+        f"🎁 Подарено шаров: {u['gifts_total']}\n\n"
         f"🏅 Достижения ({len(ach)}/{len(ACH_DEFS)}):\n")
     tail = "\n".join(
         f"✅ {esc(t)}" if t in ach else "❌ ***"
@@ -99,6 +102,10 @@ RATING_TITLES = [
 
 async def my_ranking_text(uid: int) -> str:
     text = "🏆 Твои номинации\n"
+    # сколько шаров у меня подарено (для строки ornaments)
+    async with pool().acquire() as conn:
+        my_gifted = await conn.fetchval(
+            "SELECT COALESCE(SUM(balls), 0) FROM gift_shares WHERE to_tg_id = $1", uid)
     for title, desc, kind, unit in RATING_TITLES:
         rank, total, lead = await rank_of(uid, kind)
         if not total:
@@ -108,12 +115,19 @@ async def my_ranking_text(uid: int) -> str:
             text += f"\n{title}\n{desc}: ты не участвуешь\n"
             continue
         if rank == 1:
-            text += f"\n{title}\n{desc}: {rank} место из {total} — ты лидер 🥇\n"
+            line = f"{desc}: {rank} место из {total} — ты лидер 🥇"
         else:
             line = f"{desc}: {rank} место из {total}"
             if lead > 0:
                 line += f" (до лидера осталось {lead} {unit})"
-            text += f"\n{title}\n{line}\n"
+        if kind == "ornaments" and my_gifted:
+            # показываем, сколько из моих шаров — подаренные
+            async with pool().acquire() as conn:
+                my_orb = await conn.fetchval(
+                    "SELECT ornaments FROM users WHERE tg_id = $1", uid)
+            if my_orb:
+                line += f"\n   (из {my_orb} шаров — {my_gifted} подарено)"
+        text += f"\n{title}\n{line}\n"
     text += "\nПолный рейтинг скрыт до финала ивента 🎁"
     return text
 
@@ -123,7 +137,7 @@ async def my_ranking_text(uid: int) -> str:
 async def admin_rating_text(limit: int = 5) -> str:
     text = f"📊 Админ-рейтинг (топ-{limit}, полные данные)\n"
     for title, kind, fmt in [
-        ("🎄 Ёлки (шары)", "ornaments", "{} шаров"),
+        ("🎄 Ёлки (шары)", "ornaments", None),
         ("🎯 Снайпер", "snipers", "{} ❄️"),
         ("🌟 Декоратор (серия)", "decorators", "серия {}"),
         ("☃️ Снеговик", "snowmen", "{} ❄️"),
@@ -133,8 +147,17 @@ async def admin_rating_text(limit: int = 5) -> str:
         if not rows:
             text += "— пусто —\n"
         for i, r in enumerate(rows, 1):
-            text += (f"{i}. {esc(r['display_name'] or '—')} (@{esc(r['username'] or '—')}): "
-                     f"{fmt.format(r['value'])}\n")
+            if kind == "ornaments":
+                # с breakdown: сколько из шаров подарено
+                async with pool().acquire() as conn:
+                    gifted = await conn.fetchval(
+                        "SELECT COALESCE(SUM(balls), 0) FROM gift_shares WHERE to_tg_id = $1",
+                        r["tg_id"])
+                text += (f"{i}. {esc(r['display_name'] or '—')} (@{esc(r['username'] or '—')}): "
+                         f"{r['value']} шаров ({gifted} подарено)\n")
+            else:
+                text += (f"{i}. {esc(r['display_name'] or '—')} (@{esc(r['username'] or '—')}): "
+                         f"{fmt.format(r['value'])}\n")
     return text
 
 
