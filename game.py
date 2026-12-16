@@ -168,10 +168,10 @@ async def gift_target_eligible(conn, to_id: int, from_id: int = None) -> bool:
            WHERE u.blocked = FALSE AND (
                u.ornaments > $1
                OR (u.ornaments = $1 AND (
-                   (m.achieved_at IS NOT NULL AND m.achieved_at < COALESCE($3::timestamptz, now() + interval '100 years'))
-                   OR (m.achieved_at IS NOT NULL AND $3::timestamptz IS NOT NULL AND m.achieved_at = $3::timestamptz
-                       AND u.tg_id < $4::bigint)
-                   OR (m.achieved_at IS NULL AND $3::timestamptz IS NULL AND u.tg_id < $4::bigint)
+                   (m.achieved_at IS NOT NULL AND m.achieved_at < COALESCE($2::timestamptz, now() + interval '100 years'))
+                   OR (m.achieved_at IS NOT NULL AND $2::timestamptz IS NOT NULL AND m.achieved_at = $2::timestamptz
+                       AND u.tg_id < $3::bigint)
+                   OR (m.achieved_at IS NULL AND $2::timestamptz IS NULL AND u.tg_id < $3::bigint)
                ))
            )""",
         t["ornaments"],
