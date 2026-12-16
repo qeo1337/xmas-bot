@@ -179,7 +179,7 @@ async def gift_target_eligible(conn, to_id: int, from_id: int = None) -> bool:
             "SELECT achieved_at FROM milestones WHERE tg_id = $1 AND kind = 'ornaments' AND value = $2",
             to_id, t["ornaments"]),
         to_id)
-    return ahead < 5
+    return ahead >= 5
 
 
 async def share_gift(from_id: int, to_id: int) -> dict:
