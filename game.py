@@ -161,22 +161,20 @@ async def gift_target_eligible(conn, to_id: int, from_id: int = None) -> bool:
     t = await conn.fetchrow("SELECT * FROM users WHERE tg_id = $1", to_id)
     if not t or t["blocked"]:
         return False
-    # Ранг: 1 = лидер (больше всего шаров), 2 = второй, и т.д.
-    # При равных шарах — тот, кто раньше достиг (milestones.achieved_at),
-    # при равенстве — тот, кто раньше зарегистрировался.
-    rank = await conn.fetchval(
-        """SELECT ROW_NUMBER() OVER (
-               ORDER BY u.ornaments DESC,
-                       m.achieved_at ASC NULLS LAST,
-                       u.registered_at ASC
-           )
-           FROM users u
+    # eligible: все, кроме тех, кто входит в топ-5 по украшениям.
+    # Топ-5 — это 5 игроков с наибольшим числом шаров
+    # (при равенстве — тот, кто раньше достиг, при равенстве — тот, кто раньше зарегистрировался).
+    top5 = await conn.fetch(
+        """SELECT u.tg_id FROM users u
            LEFT JOIN milestones m
                ON m.tg_id = u.tg_id AND m.kind = 'ornaments' AND m.value = u.ornaments
-           WHERE u.tg_id = $1 AND u.blocked = FALSE""",
-        to_id)
-    #eligible только те, кто НИЖЕ топ-5 (6-е место и ниже)
-    return rank is not None and rank > 5
+           WHERE u.blocked = FALSE
+           ORDER BY u.ornaments DESC,
+                    m.achieved_at ASC NULLS LAST,
+                    u.registered_at ASC
+           LIMIT 5""")
+    top5_ids = {r["tg_id"] for r in top5}
+    return to_id not in top5_ids
 
 
 async def share_gift(from_id: int, to_id: int) -> dict:
