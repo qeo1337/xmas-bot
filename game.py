@@ -156,30 +156,27 @@ async def throw_snowball(from_id: int, to_id: int) -> dict:
 async def gift_target_eligible(conn, to_id: int, from_id: int = None) -> bool:
     """Можно ли дарить: не сам, не заблокирован, ниже топ-5 по украшениям
     (ранг считается ровно как в рейтинге: ornaments DESC, milestones, reg, tg_id)."""
+    if from_id is not None and to_id == from_id:
+        return False
     t = await conn.fetchrow("SELECT * FROM users WHERE tg_id = $1", to_id)
     if not t or t["blocked"]:
         return False
-    if from_id is not None and to_id == from_id:
-        return False
-    ahead = await conn.fetchval(
-        """SELECT COUNT(*) FROM users u
-           LEFT JOIN milestones m ON m.tg_id = u.tg_id AND m.kind = 'ornaments'
-                AND m.value = u.ornaments
-           WHERE u.blocked = FALSE AND (
-               u.ornaments > $1
-               OR (u.ornaments = $1 AND (
-                   (m.achieved_at IS NOT NULL AND m.achieved_at < COALESCE($2::timestamptz, now() + interval '100 years'))
-                   OR (m.achieved_at IS NOT NULL AND $2::timestamptz IS NOT NULL AND m.achieved_at = $2::timestamptz
-                       AND u.tg_id < $3::bigint)
-                   OR (m.achieved_at IS NULL AND $2::timestamptz IS NULL AND u.tg_id < $3::bigint)
-               ))
-           )""",
-        t["ornaments"],
-        await conn.fetchval(
-            "SELECT achieved_at FROM milestones WHERE tg_id = $1 AND kind = 'ornaments' AND value = $2",
-            to_id, t["ornaments"]),
+    # Ранг: 1 = лидер (больше всего шаров), 2 = второй, и т.д.
+    # При равных шарах — тот, кто раньше достиг (milestones.achieved_at),
+    # при равенстве — тот, кто раньше зарегистрировался.
+    rank = await conn.fetchval(
+        """SELECT ROW_NUMBER() OVER (
+               ORDER BY u.ornaments DESC,
+                       m.achieved_at ASC NULLS LAST,
+                       u.registered_at ASC
+           )
+           FROM users u
+           LEFT JOIN milestones m
+               ON m.tg_id = u.tg_id AND m.kind = 'ornaments' AND m.value = u.ornaments
+           WHERE u.tg_id = $1 AND u.blocked = FALSE""",
         to_id)
-    return ahead < 5
+    #eligible только те, кто НИЖЕ топ-5 (6-е место и ниже)
+    return rank is not None and rank > 5
 
 
 async def share_gift(from_id: int, to_id: int) -> dict:
