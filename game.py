@@ -198,7 +198,8 @@ async def share_gift(from_id: int, to_id: int) -> dict:
         balls = BASE_GROWTH + Config.streak_bonus(a["streak"])
         await conn.execute(
             """UPDATE users SET ornaments = ornaments + $2, decor_total = decor_total + 1,
-                   last_gift_day = $3, gifts_sent = gifts_sent + 1
+                   last_gift_day = $3, gifts_sent = gifts_sent + 1,
+                   gifts_total = gifts_total + $2
                WHERE tg_id = $1""",
             from_id, balls, now.date())
         await conn.execute(
