@@ -191,21 +191,28 @@ async def share_gift(from_id: int, to_id: int) -> dict:
         if not await gift_target_eligible(conn, to_id, from_id):
             return {"ok": False, "error": "target_top5"}
         balls = BASE_GROWTH + Config.streak_bonus(a["streak"])
+        # Отправителю: только метки «подарок отправлен сегодня» и счётчики.
+        # Шары НЕ начисляются отправителю — они идут получателю.
         await conn.execute(
-            """UPDATE users SET ornaments = ornaments + $2, decor_total = decor_total + 1,
-                   last_gift_day = $3, gifts_sent = gifts_sent + 1,
-                   gifts_total = gifts_total + $2
+            """UPDATE users SET last_gift_day = $2,
+                   gifts_sent = gifts_sent + 1,
+                   gifts_total = gifts_total + $3
                WHERE tg_id = $1""",
-            from_id, balls, now.date())
+            from_id, now.date(), balls)
+        # Получателю: шары на ёлку.
+        await conn.execute(
+            """UPDATE users SET ornaments = ornaments + $2, decor_total = decor_total + 1
+               WHERE tg_id = $1""",
+            to_id, balls)
         await conn.execute(
             "INSERT INTO gift_shares (from_tg_id, to_tg_id, balls) VALUES ($1, $2, $3)",
             from_id, to_id, balls)
         b = await conn.fetchrow(
             "SELECT ornaments, display_name, username FROM users WHERE tg_id = $1", to_id)
-        await _record_milestone(conn, to_id, 'ornaments', b["ornaments"] + balls)
+        await _record_milestone(conn, to_id, 'ornaments', b["ornaments"])
         return {"ok": True, "balls": balls,
                 "target_display": b["display_name"] or b["username"] or f"id{to_id}",
-                "target_ornaments": b["ornaments"] + balls}
+                "target_ornaments": b["ornaments"]}
 
 
 # ---------------------------------------------------------------- достижения

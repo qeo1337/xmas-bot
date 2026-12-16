@@ -789,7 +789,7 @@ async def cb_gift_start(cb: CallbackQuery):
     lines = [f"🎁 Раз в сутки можно подарить шары с бонусом серии."]
     lines.append(f"Твоя серия {u['streak']} дн. → уйдёт {balls} шаров"
                  + (f" (бонус серии +{bonus})" if bonus else " (без бонуса)"))
-    lines.append("Только для тех, кто ниже 5-го места по украшениям.")
+    lines.append("В списке указаны все возможные участники, которые могут получить подарок.")
     kb = await _gift_picker_kb(uid)
     await cb.message.answer("\n".join(lines), reply_markup=kb)
     await cb.answer()
@@ -819,8 +819,7 @@ async def cb_gift_throw(cb: CallbackQuery):
     await cb.answer()
     await log_event(uid, (me or {}).get("username") or "", "gift_sent",
                     f"to id{target_id} +{res['balls']}")
-    lines = [f"🎁 Готово! {esc(res['target_display'])} получил {res['balls']} шаров с твоей ёлки."]
-    lines.append(f"Теперь у них {res['target_ornaments']} шаров.")
+    lines = [f"🎁 Готово! {esc(res['target_display'])} получила твой подарок"]
     new_ach = await check_achievements(uid)
     if new_ach:
         lines.append("\n🏅 Достижения: " + ", ".join(new_ach))
@@ -876,8 +875,7 @@ async def cmd_gift(message: Message, command: CommandObject):
         await message.answer(msg)
         return
     await log_event(uid, u["username"] or "", "gift_sent", f"to id{target['tg_id']} +{res['balls']}")
-    lines = [f"🎁 Готово! {esc(res['target_display'])} получил {res['balls']} шаров с твоей ёлки.",
-             f"Теперь у них {res['target_ornaments']} шаров."]
+    lines = [f"🎁 Готово! {esc(res['target_display'])} получила твой подарок"]
     new_ach = await check_achievements(uid)
     if new_ach:
         lines.append("🏅 Достижения: " + ", ".join(new_ach))
