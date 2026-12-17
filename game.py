@@ -199,9 +199,10 @@ async def share_gift(from_id: int, to_id: int) -> dict:
                    gifts_total = gifts_total + $3
                WHERE tg_id = $1""",
             from_id, now.date(), balls)
-        # Получателю: шары на ёлку.
+        # Получателю: шары на ёлку + счётчик полученных.
         await conn.execute(
-            """UPDATE users SET ornaments = ornaments + $2, decor_total = decor_total + 1
+            """UPDATE users SET ornaments = ornaments + $2, decor_total = decor_total + 1,
+                   gifts_received = gifts_received + $2
                WHERE tg_id = $1""",
             to_id, balls)
         await conn.execute(

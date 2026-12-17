@@ -10,7 +10,8 @@ from config import Config, now_local
 from database import pool
 from game import (next_decor_at, fmt_delta, snowball_left,
                   user_achievements, leaderboard, rank_of, ACH_DEFS,
-                  TIER_IMAGES, current_tree_tier, tree_progress_line)
+                  TIER_IMAGES, current_tree_tier, tree_progress_line,
+                  BASE_GROWTH)
 
 
 def esc(value: str | None) -> str:
@@ -48,6 +49,11 @@ async def menu_text(u, commands: dict[str, str] | None = None) -> str:
     sb = await snowball_left(u["tg_id"])
     head = event_phase(now)
     c = commands or {}
+    gift_balls_today = BASE_GROWTH + Config.streak_bonus(u["streak"])
+    async with pool().acquire() as conn:
+        gifts_received_total = await conn.fetchval(
+            "SELECT COALESCE(SUM(balls), 0) FROM gift_shares WHERE to_tg_id = $1",
+            u["tg_id"])
     cmd_lines = []
     if "decor" in c:
         cmd_lines.append(f"✨ Повесить шар: {c['decor']}")
@@ -64,13 +70,17 @@ async def menu_text(u, commands: dict[str, str] | None = None) -> str:
         f"{_decor_line(u, now)}\n"
         f"❄️ Снежков сегодня: {sb} | Отправлено всего: {u['snowballs_sent']}\n"
         f"☃️ Получено снежков: {u['snowballs_recv']}\n"
-        f"🎁 Подарков отправлено: {u['gifts_sent']} (сегодня: {'да' if u['last_gift_day'] == now.date() else 'нет'})\n"
+        f"🎁 Шаров в подарок сегодня: {gift_balls_today} | Отправлено всего: {u['gifts_total']}\n"
         f"🔥 Серия: {u['streak']} дн. | 🏆 Лучшая: {u['best_streak']} дн."
         + ("\n\n" + "\n".join(cmd_lines) if cmd_lines else ""))
 
 
 async def stats_text(u) -> str:
     ach = await user_achievements(u["tg_id"])
+    async with pool().acquire() as conn:
+        gifts_received_total = await conn.fetchval(
+            "SELECT COALESCE(SUM(balls), 0) FROM gift_shares WHERE to_tg_id = $1",
+            u["tg_id"])
     head = (
         f"👤 {name_of(u)}\n\n"
         f"🎄 {tree_progress_line(u['ornaments'])}\n"
@@ -79,8 +89,8 @@ async def stats_text(u) -> str:
         f"🏆 Лучшая серия: {u['best_streak']} дн.\n"
         f"❄️ Отправлено снежков: {u['snowballs_sent']}\n"
         f"☃️ Получено снежков: {u['snowballs_recv']}\n"
-        f"🎁 Подарков отправлено: {u['gifts_sent']}\n"
-        f"🎁 Подарено шаров: {u['gifts_total']}\n\n"
+        f"🎁 Отправлено шаров в подарок: {u['gifts_total']}\n"
+        f"🎁 Получено шаров в подарок: {gifts_received_total}\n\n"
         f"🏅 Достижения ({len(ach)}/{len(ACH_DEFS)}):\n")
     tail = "\n".join(
         f"✅ {esc(t)}" if t in ach else "❌ ***"

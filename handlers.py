@@ -782,7 +782,7 @@ async def cb_gift_start(cb: CallbackQuery):
         await cb.answer("🏁 Ивент завершён.", show_alert=True)
         return
     if u["last_gift_day"] == today:
-        await cb.answer("🎁 Подарок на сегодня уже отправлен. Следующий — завтра.", show_alert=True)
+        await cb.answer("🎁 Шаров в подарок больше нет. Новые — завтра в 00:00 (МСК)", show_alert=True)
         return
     bonus = Config.streak_bonus(u["streak"])
     balls = 1 + bonus
@@ -810,7 +810,7 @@ async def cb_gift_throw(cb: CallbackQuery):
     res = await share_gift(uid, target_id)
     me = await get_user(uid)
     if not res["ok"]:
-        msg = {"already_today": "🎁 Подарок на сегодня уже отправлен.",
+        msg = {"already_today": "🎁 Шаров в подарок больше нет. Новые — завтра в 00:00 (МСК)",
                "target_top5": "⛔ Этот человек сейчас в топ-5 по украшениям — подарки не положены.",
                "no_target": "⛔ Участник не найден.",
                "blocked": "⛔ Недоступно"}.get(res["error"], "⛔ Ошибка")
@@ -819,7 +819,7 @@ async def cb_gift_throw(cb: CallbackQuery):
     await cb.answer()
     await log_event(uid, (me or {}).get("username") or "", "gift_sent",
                     f"to id{target_id} +{res['balls']}")
-    lines = [f"🎁 Готово! {esc(res['target_display'])} получила твой подарок"]
+    lines = [f"🎁 Готово! Теперь на ёлке {esc(res['target_display'])} больше шаров!"]
     new_ach = await check_achievements(uid)
     if new_ach:
         lines.append("\n🏅 Достижения: " + ", ".join(new_ach))
@@ -827,7 +827,9 @@ async def cb_gift_throw(cb: CallbackQuery):
     await cb.message.answer("\n".join(lines))
     try:
         await cb.bot.send_message(
-            target_id, f"🎁 {name_of(me)} подарил(а) тебе {res['balls']} шаров для твоей ёлки!")
+            target_id,
+            f"🎁 На ёлке стало больше шаров благодаря {name_of(me)}! "
+            f"Теперь всего шаров: {res['target_ornaments']}")
     except Exception:
         pass
 
@@ -850,7 +852,7 @@ async def cmd_gift(message: Message, command: CommandObject):
         await message.answer("🏁 Ивент завершён.")
         return
     if u["last_gift_day"] == today:
-        await message.answer("🎁 Подарок на сегодня уже отправлен. Следующий — завтра.")
+        await message.answer("🎁 Шаров в подарок больше нет. Новые — завтра в 00:00 (МСК)")
         return
     arg = (command.args or "").strip().lstrip("@")
     async with pool().acquire() as conn:
@@ -868,21 +870,23 @@ async def cmd_gift(message: Message, command: CommandObject):
         return
     res = await share_gift(uid, target["tg_id"])
     if not res["ok"]:
-        msg = {"already_today": "🎁 Подарок на сегодня уже отправлен.",
+        msg = {"already_today": "🎁 Шаров в подарок больше нет. Новые — завтра в 00:00 (МСК)",
                "target_top5": "⛔ Этот человек сейчас в топ-5 по украшениям — подарки не положены.",
                "no_target": "⛔ Участник не найден.",
                "blocked": "⛔ Недоступно"}.get(res["error"], "⛔ Ошибка")
         await message.answer(msg)
         return
     await log_event(uid, u["username"] or "", "gift_sent", f"to id{target['tg_id']} +{res['balls']}")
-    lines = [f"🎁 Готово! {esc(res['target_display'])} получила твой подарок"]
+    lines = [f"🎁 Готово! Теперь на ёлке {esc(res['target_display'])} больше шаров!"]
     new_ach = await check_achievements(uid)
     if new_ach:
         lines.append("🏅 Достижения: " + ", ".join(new_ach))
     await message.answer("\n".join(lines))
     try:
         await message.bot.send_message(
-            target["tg_id"], f"🎁 {name_of(u)} подарил(а) тебе {res['balls']} шаров для твоей ёлки!")
+            target["tg_id"],
+            f"🎁 На ёлке стало больше шаров благодаря {name_of(u)}! "
+            f"Теперь всего шаров: {res['target_ornaments']}")
     except Exception:
         pass
 
