@@ -112,10 +112,6 @@ RATING_TITLES = [
 
 async def my_ranking_text(uid: int) -> str:
     text = "🏆 Твои номинации\n"
-    # сколько шаров у меня подарено (для строки ornaments)
-    async with pool().acquire() as conn:
-        my_gifted = await conn.fetchval(
-            "SELECT COALESCE(SUM(balls), 0) FROM gift_shares WHERE to_tg_id = $1", uid)
     for title, desc, kind, unit in RATING_TITLES:
         rank, total, lead = await rank_of(uid, kind)
         if not total:
@@ -130,13 +126,6 @@ async def my_ranking_text(uid: int) -> str:
             line = f"{desc}: {rank} место из {total}"
             if lead > 0:
                 line += f" (до лидера осталось {lead} {unit})"
-        if kind == "ornaments" and my_gifted:
-            # показываем, сколько из моих шаров — подаренные
-            async with pool().acquire() as conn:
-                my_orb = await conn.fetchval(
-                    "SELECT ornaments FROM users WHERE tg_id = $1", uid)
-            if my_orb:
-                line += f"\n   (из {my_orb} шаров — {my_gifted} подарено)"
         text += f"\n{title}\n{line}\n"
     text += "\nПолный рейтинг скрыт до финала ивента 🎁"
     return text
