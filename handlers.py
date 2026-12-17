@@ -786,9 +786,7 @@ async def cb_gift_start(cb: CallbackQuery):
         return
     bonus = Config.streak_bonus(u["streak"])
     balls = 1 + bonus
-    lines = [f"🎁 Раз в сутки можно подарить шары с бонусом серии."]
-    lines.append(f"Твоя серия {u['streak']} дн. → уйдёт {balls} шаров"
-                 + (f" (бонус серии +{bonus})" if bonus else " (без бонуса)"))
+    lines = [f"🎁 Раз в сутки можно подарить шары с бонусом серии. Твоя серия {u['streak']} дней — можно отправить {balls} шаров (бонус серии +{bonus})"]
     lines.append("В списке указаны все возможные участники, которые могут получить подарок.")
     kb = await _gift_picker_kb(uid)
     await cb.message.answer("\n".join(lines), reply_markup=kb)
