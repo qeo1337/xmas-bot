@@ -180,6 +180,64 @@ async def admin_participants_text() -> str:
     return "\n".join(lines)
 
 
+
+async def admin_gifts_text() -> str:
+    """Кто получал шары в подарок, сколько и от кого; и кто не получал."""
+    async with pool().acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT u.tg_id, u.display_name, u.username, "
+            "COALESCE(SUM(g.balls), 0) AS total "
+            "FROM users u "
+            "LEFT JOIN gift_shares g ON g.to_tg_id = u.tg_id "
+            "WHERE u.blocked = FALSE "
+            "GROUP BY u.tg_id, u.display_name, u.username "
+            "ORDER BY total DESC, u.display_name ASC")
+        received_ids = {r["tg_id"] for r in rows if r["total"] > 0}
+        all_users = await conn.fetch(
+            "SELECT tg_id, display_name, username "
+            "FROM users WHERE blocked = FALSE "
+            "ORDER BY display_name")
+        not_received = [u for u in all_users if u["tg_id"] not in received_ids]
+        shares = await conn.fetch(
+            "SELECT f.display_name AS from_name, f.username AS from_user, "
+            "t.display_name AS to_name, t.username AS to_user, "
+            "g.balls, g.ts "
+            "FROM gift_shares g "
+            "JOIN users f ON f.tg_id = g.from_tg_id "
+            "JOIN users t ON t.tg_id = g.to_tg_id "
+            "ORDER BY g.ts DESC "
+            "LIMIT 30")
+
+    lines = []
+    lines.append("\U0001F381 Подарки: кто получал, кто нет\n")
+    lines.append(f"Получали: {len(received_ids)} | Не получали: {len(not_received)}\n")
+    lines.append("\u2705 Получили шары:")
+    any_received = False
+    for r in rows:
+        if r["total"] > 0:
+            any_received = True
+            name = r["display_name"] or "\u2014"
+            uname = f" @{r['username']}" if r["username"] else ""
+            lines.append(f"  \u2022 {name}{uname} \u2014 {r['total']}")
+    if not any_received:
+        lines.append("  (пока никто не получал)")
+    lines.append("\n\u274C Не получали:")
+    if not_received:
+        for u in not_received:
+            name = u["display_name"] or "\u2014"
+            uname = f" @{u['username']}" if u["username"] else ""
+            lines.append(f"  \u2022 {name}{uname}")
+    else:
+        lines.append("  (все получили)")
+    if shares:
+        lines.append("\n\U0001F4CB Последние подарки (кто \u2192 кому):")
+        for s in shares:
+            fn = s["from_name"] or "\u2014"
+            tn = s["to_name"] or "\u2014"
+            ts = s["ts"].strftime("%d.%m %H:%M") if s["ts"] else ""
+            lines.append(f"  {ts}  {fn} \u2192 {tn} (+{s['balls']})")
+    return "\n".join(lines)
+
 async def admin_stats_text() -> str:
     async with pool().acquire() as conn:
         wl = await conn.fetchval("SELECT COUNT(*) FROM whitelist")
