@@ -17,7 +17,7 @@ from game import (fmt_delta, fmt_next_time, next_decor_at, snowball_left, throw_
                   user_achievements, decorate, check_achievements,
                   TIER_IMAGES, current_tree_tier, share_gift, gift_target_eligible)
 from views import tree_progress_line
-from views import (admin_participants_text, admin_rating_text, admin_stats_text, admin_gifts_text,
+from views import (admin_participants_text, admin_rating_text, admin_stats_text, admin_gifts_text, admin_sink_text,
                    menu_text, my_ranking_text, name_of, stats_text, esc)
 
 import logging
@@ -1065,6 +1065,7 @@ async def cmd_admin(message: Message):
         f"/admin_unreg — кто из whitelist ещё не в боте\n"
         f"/admin_rating — топ по номинациям\n"
         f"/admin_gifts — кто получал шары, кто нет\n"
+        f"/admin_sink — расширенная сводка (шары, снежки, подарки, ранний/поздний)\n"
         f"/admin_add username — добавить в whitelist\n"
         f"/admin_remove username — убрать из whitelist\n"
         f"/admin_orbs username N — начислить/убрать шары (N — число, можно отрицательное)\n"
@@ -1115,6 +1116,13 @@ async def cmd_admin_rating(message: Message):
     if not is_admin(message.from_user.id):
         return
     await message.answer(await admin_rating_text())
+
+
+@router.message(Command("admin_sink"))
+async def cmd_admin_sink(message: Message):
+    if not is_admin(message.from_user.id):
+        return
+    await message.answer(await admin_sink_text())
 
 
 @router.message(Command("admin_gifts"))

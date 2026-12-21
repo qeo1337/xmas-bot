@@ -238,6 +238,66 @@ async def admin_gifts_text() -> str:
             lines.append(f"  {ts}  {fn} \u2192 {tn} (+{s['balls']})")
     return "\n".join(lines)
 
+async def admin_sink_text() -> str:
+    """Расширенная сводка: участники, шары, снежки, подарки, среднее,
+    самый ранний и самый поздний шар/снежок."""
+    async with pool().acquire() as conn:
+        reg = await conn.fetchval("SELECT COUNT(*) FROM users WHERE blocked = FALSE")
+        decor_total = await conn.fetchval("SELECT COALESCE(SUM(ornaments), 0) FROM users")
+        snow_total = await conn.fetchval("SELECT COALESCE(SUM(snowballs_sent), 0) FROM users")
+        gift_total = await conn.fetchval("SELECT COALESCE(SUM(gifts_total), 0) FROM users")
+        decor_actions = await conn.fetchval("SELECT COALESCE(SUM(decor_total), 0) FROM users")
+        # самый ранний шар
+        first_decor = await conn.fetchrow(
+            "SELECT e.ts, u.display_name, u.username "
+            "FROM event_log e "
+            "JOIN users u ON u.tg_id = e.tg_id "
+            "WHERE e.action = 'decor' "
+            "ORDER BY e.ts ASC LIMIT 1")
+        # самый поздний шар
+        last_decor = await conn.fetchrow(
+            "SELECT e.ts, u.display_name, u.username "
+            "FROM event_log e "
+            "JOIN users u ON u.tg_id = e.tg_id "
+            "WHERE e.action = 'decor' "
+            "ORDER BY e.ts DESC LIMIT 1")
+        # самый ранний снежок
+        first_snow = await conn.fetchrow(
+            "SELECT e.ts, u.display_name, u.username "
+            "FROM event_log e "
+            "JOIN users u ON u.tg_id = e.tg_id "
+            "WHERE e.action = 'snowball_sent' "
+            "ORDER BY e.ts ASC LIMIT 1")
+        # самый поздний снежок
+        last_snow = await conn.fetchrow(
+            "SELECT e.ts, u.display_name, u.username "
+            "FROM event_log e "
+            "JOIN users u ON u.tg_id = e.tg_id "
+            "WHERE e.action = 'snowball_sent' "
+            "ORDER BY e.ts DESC LIMIT 1")
+
+    def _fmt(ts_row):
+        if not ts_row:
+            return "не найдено"
+        name = ts_row["display_name"] or ts_row["username"] or "—"
+        return f"{name} — {ts_row['ts'].strftime('%d.%m %H:%M')} МСК"
+
+    avg = f"{decor_actions / reg:.1f}" if reg else "—"
+
+    lines = [
+        "\U0001F6E0 Админ-сводка (расширенная)\n",
+        f"Участники ивента: {reg}",
+        f"\U0001F381 Всего шаров (сумма с серией): {decor_total}",
+        f"\u2744\uFE0F Всего снежков: {snow_total}",
+        f"\U0001F381 Всего подарков (сумма шаров): {gift_total}",
+        f"\U0001F527 Среднее нажатий 'Повесить шар' на участника: {avg}",
+        f"\u2705 Самый ранний шар: {_fmt(first_decor)}",
+        f"\u2705 Самый поздний шар: {_fmt(last_decor)}",
+        f"\u2744\uFE0F Самый ранний снежок: {_fmt(first_snow)}",
+        f"\u2744\uFE0F Самый поздний снежок: {_fmt(last_snow)}",
+    ]
+    return "\n".join(lines)
+
 async def admin_stats_text() -> str:
     async with pool().acquire() as conn:
         wl = await conn.fetchval("SELECT COUNT(*) FROM whitelist")
