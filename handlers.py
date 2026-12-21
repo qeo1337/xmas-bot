@@ -362,13 +362,13 @@ async def show_menu(target, edit: bool = True) -> None:
     if edit and target.__class__.__name__ == "CallbackQuery":
         try:
             await target.message.edit_text(text, reply_markup=MENU_KEYBOARD)
-            active_menus[uid] = target.message.id
+            active_menus[uid] = target.message.message_id
         except Exception:
             msg = await target.message.answer(text, reply_markup=MENU_KEYBOARD)
-            active_menus[uid] = msg.id
+            active_menus[uid] = msg.message_id
     else:
         msg = await target.answer(text, reply_markup=MENU_KEYBOARD)
-        active_menus[uid] = msg.id
+        active_menus[uid] = msg.message_id
 
 
 # ---------------------------------------------------------------- напоминания
