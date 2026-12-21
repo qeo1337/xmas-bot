@@ -244,7 +244,7 @@ async def admin_stats_text() -> str:
         reg = await conn.fetchval("SELECT COUNT(*) FROM users WHERE blocked = FALSE")
         active_today = await conn.fetchval(
             "SELECT COUNT(*) FROM users WHERE streak_last_day = CURRENT_DATE")
-        decor_total = await conn.fetchval("SELECT COALESCE(SUM(decor_total),0) FROM users")
+        decor_total = await conn.fetchval("SELECT COALESCE(SUM(ornaments),0) FROM users")
         snow_total = await conn.fetchval("SELECT COALESCE(SUM(snowballs_sent),0) FROM users")
         last_actions = await conn.fetch(
             "SELECT ts, username, action, details FROM event_log ORDER BY ts DESC LIMIT 15")
