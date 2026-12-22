@@ -358,16 +358,13 @@ async def show_menu(target, edit: bool = True) -> None:
     u = await get_user(uid)
     if not u:
         return
-    text = await menu_text(u)
+    try:
+        text = await menu_text(u)
+    except Exception:
+        text = "🎄 Меню обновляется, попробуй ещё раз"
     if edit and target.__class__.__name__ == "CallbackQuery":
-        try:
-            await target.message.edit_text(text, reply_markup=MENU_KEYBOARD)
-        except Exception:
-            # edit_text может упасть если сообщение слишком старое (>48ч) или изменено
-            msg = await target.message.answer(text, reply_markup=MENU_KEYBOARD)
-            active_menus[uid] = msg.message_id
-        else:
-            active_menus[uid] = target.message.message_id
+        msg = await target.message.answer(text, reply_markup=MENU_KEYBOARD)
+        active_menus[uid] = msg.message_id
     else:
         msg = await target.answer(text, reply_markup=MENU_KEYBOARD)
         active_menus[uid] = msg.message_id
