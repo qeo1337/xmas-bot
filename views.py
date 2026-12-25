@@ -133,7 +133,7 @@ async def my_ranking_text(uid: int) -> str:
 
 # ------------------------------------------------- админ-выгрузки (полная прозрачность)
 
-async def admin_rating_text(limit: int = 5) -> str:
+async def admin_rating_text(limit: int = 10) -> str:
     text = f"📊 Админ-рейтинг (топ-{limit}, полные данные)\n"
     for title, kind, fmt in [
         ("🎄 Ёлки (шары)", "ornaments", None),
