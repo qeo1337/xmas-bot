@@ -71,6 +71,14 @@ async def _final_text(bot, uid: int) -> str:
             "Скоро объявим результаты, а пока — отдыхай и готовься к следующему ивенту! 🎅")
 
 
+# Универсальное прощание: ОДИН и тот же текст всем (и победителям), без результатов
+FINAL_THANKS_TEXT = (
+    "🎄 Новогодний ивент завершён!\n\n"
+    "Спасибо за участие — ёлки, снежки, серии.\n"
+    "Результаты опубликуем в рабочем канале 30.12."
+)
+
+
 @router.message(Command("admin_final_broadcast"))
 async def cmd_admin_final_broadcast(message: Message):
     """Рассылка итогов: победителям — поздравление, остальным — спасибо за участие."""
@@ -94,6 +102,39 @@ async def cmd_admin_final_broadcast(message: Message):
     await message.answer(
         f"📤 Рассылка итогов завершена: {ok} получено, {fail} ошибок "
         f"(участник не открыл бота).")
+
+
+@router.message(Command("admin_final_text"))
+async def cmd_admin_final_text(message: Message):
+    """Универсальное прощание: один и тот же текст всем участникам (и победителям)."""
+    if not is_admin(message.from_user.id):
+        return
+    async with pool().acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT tg_id, username, display_name FROM users "
+            "WHERE blocked = FALSE AND tg_id != ANY($1)", list(Config.ADMIN_IDS))
+    if not rows:
+        await message.answer("Участников нет — рассылать нечего.")
+        return
+    ok = 0
+    failed = []
+    for r in rows:
+        name = r["display_name"] or r["username"] or f"id{r['tg_id']}"
+        try:
+            await message.bot.send_message(r["tg_id"], FINAL_THANKS_TEXT)
+            ok += 1
+        except Exception as e:
+            failed.append((r["tg_id"], name))
+            if "403" in str(e) or "blocked" in str(e).lower():
+                async with pool().acquire() as c2:
+                    await c2.execute(
+                        "UPDATE users SET blocked = TRUE WHERE tg_id = $1", r["tg_id"])
+    await message.answer(f"📤 Отправлено: {ok}, ошибок: {len(failed)}")
+    if failed:
+        await message.answer(
+            "Не дошло (беседы не было / заблокировали бота):\n"
+            + "\n".join(f"· {n}" for _, n in failed))
+
 
 
 # ---------------------------------------------------------------- /delete_db
