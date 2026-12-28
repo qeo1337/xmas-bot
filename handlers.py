@@ -10,7 +10,7 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton,
                            InlineKeyboardMarkup, Message)
 
-from config import Config, now_local
+from config import Config, now_local, event_over
 from database import (get_user, is_whitelisted, whitelist_display_name, log_event, pool,
                      registration_state, register_user)
 from game import (fmt_delta, fmt_next_time, next_decor_at, snowball_left, throw_snowball,
@@ -686,7 +686,7 @@ async def cb_decor(cb: CallbackQuery):
     if today < Config.EVENT_START:
         await cb.answer("⏳ Игра ещё не началась!", show_alert=True)
         return
-    if today > Config.EVENT_END:
+    if event_over(now_local()):
         await cb.answer("🏁 Ивент завершён.", show_alert=True)
         return
     res = await decorate(uid)
@@ -727,6 +727,9 @@ async def cb_snow_start(cb: CallbackQuery):
     uid = cb.from_user.id
     u = await get_user(uid)
     if not u or u["blocked"]:
+        return
+    if event_over(now_local()):
+        await cb.answer("🏁 Ивент завершён.", show_alert=True)
         return
     left = await snowball_left(uid)
     if left <= 0:
@@ -818,7 +821,7 @@ async def cb_gift_start(cb: CallbackQuery):
     if today < Config.EVENT_START:
         await cb.answer("⏳ Игра ещё не началась!", show_alert=True)
         return
-    if today > Config.EVENT_END:
+    if event_over(now_local()):
         await cb.answer("🏁 Ивент завершён.", show_alert=True)
         return
     if u["last_gift_day"] == today:
@@ -886,7 +889,7 @@ async def cmd_gift(message: Message, command: CommandObject):
     if today < Config.EVENT_START:
         await message.answer("⏳ Игра ещё не началась!")
         return
-    if today > Config.EVENT_END:
+    if event_over(now_local()):
         await message.answer("🏁 Ивент завершён.")
         return
     if u["last_gift_day"] == today:
@@ -990,7 +993,7 @@ async def cmd_decor(message: Message):
     if today < Config.EVENT_START:
         await message.answer("⏳ Игра ещё не началась!")
         return
-    if today > Config.EVENT_END:
+    if event_over(now_local()):
         await message.answer("🏁 Ивент завершён.")
         return
     res = await decorate(uid)
@@ -1015,6 +1018,9 @@ async def cmd_snow(message: Message, command: CommandObject):
     uid = message.from_user.id
     u = await get_user(uid)
     if not u or u["blocked"]:
+        return
+    if event_over(now_local()):
+        await message.answer("🏁 Ивент завершён.")
         return
     if not command.args:
         async with pool().acquire() as conn:

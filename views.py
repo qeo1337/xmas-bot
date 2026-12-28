@@ -6,7 +6,7 @@
 
 import html
 
-from config import Config, now_local
+from config import Config, now_local, event_over
 from database import pool
 from game import (next_decor_at, fmt_delta, snowball_left,
                   user_achievements, leaderboard, rank_of, ACH_DEFS,
@@ -25,7 +25,7 @@ def name_of(u) -> str:
 
 def event_phase(now=None) -> str:
     now = now or now_local()
-    if now.date() > Config.EVENT_END:
+    if event_over(now):
         return "🏁 Ивент завершён"
     if now.date() < Config.EVENT_START:
         return f"⏳ Игра начнётся {Config.EVENT_START.strftime('%d.%m.%Y')}!"

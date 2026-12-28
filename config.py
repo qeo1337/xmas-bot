@@ -35,6 +35,7 @@ class Config:
     REGISTRATION_END = _env_date("REGISTRATION_END", f"{datetime.date.today().year}-12-02")
     EVENT_START = _env_date("EVENT_START", f"{datetime.date.today().year}-12-01")
     EVENT_END = _env_date("EVENT_END", f"{datetime.date.today().year}-12-31")
+    EVENT_END_HOUR = int(os.getenv("EVENT_END_HOUR", "17"))  # час закрытия (МСК) в последний день
     GIFT_OPEN_AT = _env_date("GIFT_OPEN_AT", f"{datetime.date.today().year}-12-18")
 
     # Бонус серии "Садовода", см: при серии N дней берётся максимальный ключ <= N
@@ -54,6 +55,17 @@ class Config:
 
 def now_local() -> datetime.datetime:
     return datetime.datetime.now(Config.TZ)
+
+
+def event_over(now: datetime.datetime | None = None) -> bool:
+    """True — ивент закрыт: дата > EVENT_END ИЛИ день == EVENT_END и час >= EVENT_END_HOUR."""
+    now = now or now_local()
+    if now.date() > Config.EVENT_END:
+        return True
+    if now.date() == Config.EVENT_END:
+        close = now.replace(hour=Config.EVENT_END_HOUR, minute=0, second=0, microsecond=0)
+        return now >= close
+    return False
 
 
 def streak_bonus_for(streak: int) -> int:
