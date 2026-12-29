@@ -73,8 +73,7 @@ async def _final_text(bot, uid: int) -> str:
 
 # Универсальное прощание: ОДИН и тот же текст всем (и победителям), без результатов
 FINAL_THANKS_TEXT = (
-    "🎄 Новогодний ивент завершён!\n\n"
-    "Спасибо за участие — ёлки, снежки, серии.\n"
+    "Спасибо за участие! 🎄 Новогодний ивент завершён!\n\n"
     "Результаты опубликуем в рабочем канале"
 )
 
@@ -135,6 +134,14 @@ async def cmd_admin_final_text(message: Message):
             "Не дошло (беседы не было / заблокировали бота):\n"
             + "\n".join(f"· {n}" for _, n in failed))
 
+
+
+@router.message(Command("admin_final_text_me"))
+async def cmd_admin_final_text_me(message: Message):
+    """Отправить FINAL_THANKS_TEXT только админу-послатьелю."""
+    if not is_admin(message.from_user.id):
+        return
+    await message.answer(FINAL_THANKS_TEXT)
 
 
 # ---------------------------------------------------------------- /delete_db
@@ -1121,6 +1128,8 @@ async def cmd_admin(message: Message):
         f"/admin_log N — последние N событий\n"
         f"/admin_final — итоги ивента (только тебе)\n"
         f"/admin_final_broadcast — рассылка итогов всем (победителям — поздравление, остальным — спасибо)\n"
+        f"/admin_final_text — универсальное прощание всем участникам (один текст)\n"
+        f"/admin_final_text_me — то же, только тебе (проверка текста)\n"
         f"/delete_db — сброс БД (пароль + капча + бэкап в чат)")
 
 
